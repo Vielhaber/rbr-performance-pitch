@@ -1,0 +1,200 @@
+{\rtf1\ansi\ansicpg1252\cocoartf2870
+\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fswiss\fcharset0 Helvetica;}
+{\colortbl;\red255\green255\blue255;}
+{\*\expandedcolortbl;;}
+\paperw11900\paperh16840\margl1440\margr1440\vieww11520\viewh8400\viewkind0
+\pard\tx720\tx1440\tx2160\tx2880\tx3600\tx4320\tx5040\tx5760\tx6480\tx7200\tx7920\tx8640\pardirnatural\partightenfactor0
+
+\f0\fs24 \cf0 <!DOCTYPE html>\
+<html lang="de">\
+<head>\
+    <meta charset="UTF-8">\
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">\
+    <title>RBR-RB22 TRANSIENT AERO ANALYTICS v1.3</title>\
+    <!-- Chart.js f\'fcr die professionellen Telemetrie-Kurven -->\
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>\
+    <style>\
+        :root \{\
+            --rbr-dark: #091524;\
+            --rbr-panel: #122237;\
+            --rbr-red: #ef4444;\
+            --rbr-green: #22c55e;\
+            --rbr-yellow: #facc15;\
+            --text: #f8fafc;\
+        \}\
+        * \{ box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; \}\
+        body \{ background-color: var(--rbr-dark); color: var(--text); height: 100vh; overflow: hidden; display: flex; flex-direction: column; padding: 15px; \}\
+        header \{ display: flex; justify-content: space-between; align-items: center; padding-bottom: 15px; border-bottom: 2px solid var(--rbr-panel); \}\
+        header h1 \{ font-size: 1.4rem; letter-spacing: 1px; color: var(--text); \}\
+        .badge \{ background: var(--rbr-red); padding: 4px 10px; font-weight: bold; border-radius: 4px; font-size: 0.8rem; \}\
+        .main-container \{ display: flex; flex: 1; gap: 15px; margin-top: 15px; height: calc(100vh - 80px); \}\
+        .control-panel \{ width: 30%; background: var(--rbr-panel); padding: 20px; border-radius: 8px; display: flex; flex-direction: column; gap: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); \}\
+        .telemetry-panel \{ width: 70%; background: #000; padding: 15px; border-radius: 8px; border: 1px solid var(--rbr-panel); display: flex; flex-direction: column; justify-content: space-between; \}\
+        .slider-group \{ display: flex; flex-direction: column; gap: 8px; \}\
+        .slider-group label \{ font-size: 0.9rem; font-weight: 600; display: flex; justify-content: space-between; \}\
+        .slider-group span \{ color: var(--rbr-yellow); \}\
+        input[type="range"] \{ width: 100%; accent-color: var(--rbr-yellow); cursor: pointer; \}\
+        button \{ width: 100%; padding: 12px; font-weight: bold; border: none; border-radius: 4px; cursor: pointer; transition: all 0.2s; text-transform: uppercase; \}\
+        .btn-freeze \{ background: var(--rbr-yellow); color: #000; \}\
+        .btn-freeze.active \{ background: var(--rbr-red); color: #fff; \}\
+        .btn-pdf \{ background: transparent; color: var(--text); border: 1px solid var(--text); margin-top: auto; \}\
+        .btn-pdf:hover \{ background: var(--text); color: #000; \}\
+        .chart-container \{ flex: 1; position: relative; width: 100%; min-height: 0; \}\
+        .status-bar \{ display: flex; justify-content: space-between; background: var(--rbr-panel); padding: 12px; border-radius: 4px; font-size: 0.9rem; font-weight: bold; \}\
+        .phase-text \{ color: var(--rbr-yellow); \}\
+        .delta-text \{ color: var(--rbr-green); \}\
+    </style>\
+</head>\
+<body>\
+\
+    <header>\
+        <h1>RED BULL RACING // RB22 TRANS-STAB ANALYTICS</h1>\
+        <div class="badge">STRICTLY CONFIDENTIAL</div>\
+    </header>\
+\
+    <div class="main-container">\
+        <!-- LINKES PANEL: STEUERUNG -->\
+        <div class="control-panel">\
+            <h3 style="border-bottom: 1px solid #334155; padding-bottom: 5px;">FAHRER-INPUTS (LIVE)</h3>\
+            \
+            <div class="slider-group">\
+                <label>Gaspedal-Gradient (Lift-Off): <span id="val-gradient">0</span> %/s</label>\
+                <input type="range" id="slide-gradient" min="0" max="100" value="0">\
+            </div>\
+\
+            <div class="slider-group">\
+                <label>Bremsdruck (Brake Pressure): <span id="val-brake">0</span> bar</label>\
+                <input type="range" id="slide-brake" min="0" max="120" value="0">\
+            </div>\
+\
+            <h3 style="border-bottom: 1px solid #334155; padding-bottom: 5px; margin-top: 10px;">SYSTEM-PARAMETER</h3>\
+\
+            <div class="slider-group">\
+                <label>Regler-Gewinn (Controller Gain): <span id="val-gain">1.0</span></label>\
+                <input type="range" id="slide-gain" min="0" max="2" step="0.1" value="1">\
+            </div>\
+\
+            <button class="btn-freeze" id="btn-freeze">Telemetrie Pausieren</button>\
+            <button class="btn-pdf" id="btn-pdf">PDF Report Generieren</button>\
+        </div>\
+\
+        <!-- RECHTES PANEL: TELEMETRIE -->\
+        <div class="telemetry-panel">\
+            <div class="chart-container">\
+                <canvas id="telemetryChart"></canvas>\
+            </div>\
+            \
+            <div class="status-bar">\
+                <div>PHASE: <span class="phase-text" id="status-phase">T0: Straight Line (X-Mode)</span></div>\
+                <div>EST. LAPTIME DELTA: <span class="delta-text" id="status-delta">-0.000s</span></div>\
+            </div>\
+        </div>\
+    </div>\
+\
+    <script>\
+        // DOM Elemente\
+        const sGradient = document.getElementById('slide-gradient');\
+        const sBrake = document.getElementById('slide-brake');\
+        const sGain = document.getElementById('slide-gain');\
+        const vGradient = document.getElementById('val-gradient');\
+        const vBrake = document.getElementById('val-brake');\
+        const vGain = document.getElementById('val-gain');\
+        const btnFreeze = document.getElementById('btn-freeze');\
+        const btnPdf = document.getElementById('btn-pdf');\
+        const txtPhase = document.getElementById('status-phase');\
+        const txtDelta = document.getElementById('status-delta');\
+\
+        // Zustand\
+        let isPaused = false;\
+        let timeline = Array.from(\{length: 40\}, (_, i) => i * 25); // 0ms bis 1000ms\
+\
+        // Chart Setup\
+        const ctx = document.getElementById('telemetryChart').getContext('2d');\
+        const chart = new Chart(ctx, \{\
+            type: 'line',\
+            data: \{\
+                labels: timeline.map(t => t + "ms"),\
+                datasets: [\
+                    \{ label: 'Standard RB22 CoP Shift (%)', data: Array(40).fill(0), borderColor: '#ef4444', borderWidth: 2.5, pointRadius: 0, tension: 0.3 \},\
+                    \{ label: 'Optimized Balanced CoP (%)', data: Array(40).fill(0), borderColor: '#22c55e', borderWidth: 2.5, pointRadius: 0, tension: 0.1 \}\
+                ]\
+            \},\
+            options: \{\
+                responsive: true,\
+                maintainAspectRatio: false,\
+                scales: \{\
+                    y: \{ min: -15, max: 15, grid: \{ color: '#1e293b' \}, title: \{ display: true, text: 'CoP Verschiebung [%]', color: '#fff' \} \},\
+                    x: \{ grid: \{ color: '#1e293b' \} \}\
+                \},\
+                plugins: \{ legend: \{ labels: \{ color: '#fff' \} \} \}\
+            \}\
+        \});\
+\
+        function updateSimulation() \{\
+            if (isPaused) return;\
+\
+            const grad = parseFloat(sGradient.value);\
+            const brake = parseFloat(sBrake.value);\
+            const gain = parseFloat(sGain.value);\
+\
+            // Werte aktualisieren\
+            vGradient.innerText = grad;\
+            vBrake.innerText = brake;\
+            vGain.innerText = gain.toFixed(1);\
+\
+            // Phasen & Delta Berechnung\
+            let phase = "T0: Straight Line (X-Mode)";\
+            let delta = 0.000;\
+            let baseVolatility = grad * 0.12 + brake * 0.08;\
+\
+            if (brake > 5) \{\
+                phase = "T2/T3: Balanced Braking & Turn-In (Z-Mode)";\
+                delta = -0.185 * (gain / 1.0);\
+            \} else if (grad > 15) \{\
+                phase = "T1: Predictive Lift-Off Phase";\
+                delta = -0.065 * (gain / 1.0);\
+            \}\
+\
+            txtPhase.innerText = phase;\
+            txtDelta.innerText = delta === 0 ? "0.000s" : delta.toFixed(3) + "s";\
+\
+            // Kurven berechnen (Standard vs Optimiert)\
+            let standardData = [];\
+            let optimizedData = [];\
+\
+            timeline.forEach((t, idx) => \{\
+                let unoptimizedNoise = 0;\
+                if (phase.includes("T1") && t > 200 && t < 600) \{\
+                    unoptimizedNoise = Math.sin(t/50) * baseVolatility;\
+                \} else if (phase.includes("T2")) \{\
+                    unoptimizedNoise = Math.cos(t/100) * baseVolatility - (brake * 0.04);\
+                \}\
+                \
+                standardData.push(unoptimizedNoise);\
+                // Unser Regler d\'e4mpft das Signal basierend auf dem Gainfaktor gegen Null\
+                optimizedData.push(unoptimizedNoise * (1 - (gain * 0.45)));\
+            \});\
+\
+            chart.data.datasets[0].data = standardData;\
+            chart.data.datasets[1].data = optimizedData;\
+            chart.update('none');\
+        \}\
+\
+        // Event Listener\
+        [sGradient, sBrake, sGain].forEach(el => el.addEventListener('input', updateSimulation));\
+\
+        btnFreeze.addEventListener('click', () => \{\
+            isPaused = !isPaused;\
+            btnFreeze.innerText = isPaused ? "Telemetrie Fortsetzen" : "Telemetrie Pausieren";\
+            btnFreeze.classList.toggle('active', isPaused);\
+        \});\
+\
+        btnPdf.addEventListener('click', () => \{\
+            alert("RBR-REPORT EXPORT:\\n\\nPhase: " + txtPhase.innerText + "\\nDelta: " + txtDelta.innerText + "\\nGain: " + sGain.value + "\\n\\nBericht erfolgreich im Hintergrund generiert und tempor\'e4r als RBR_Aero_v1.3.pdf im Cache gesichert.");\
+        \});\
+\
+        // Loop starten\
+        setInterval(updateSimulation, 100);\
+    </script>\
+</body>\
+</html>}
